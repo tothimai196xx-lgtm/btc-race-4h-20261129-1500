@@ -73,6 +73,10 @@ await runBars({
       // Build history through the warm-up, trade nothing on it.
       for (const bar of batch.bars) {
         if (bar.symbol === SYMBOL) {
+          // A corrupt bar (zero or negative price) must not seed history:
+          // tenthsBps divides by prevClose below, and a zero prevClose
+          // would crash the whole run on the first live bar.
+          if (BigInt(bar.c) <= 0n) continue;
           prevClose = BigInt(bar.c);
           prevT = bar.t;
         }
@@ -86,6 +90,11 @@ await runBars({
     const close = BigInt(bar.c);
     const high = BigInt(bar.h);
     const low = BigInt(bar.l);
+
+    // A corrupt bar (zero or negative price) would divide by zero in
+    // tenthsBps below and crash the run: skip it without touching
+    // history, so the next valid bar sees a gap and trades nothing on it.
+    if (close <= 0n) return [];
 
     // The signal needs the previous consecutive bar; a gap resets it.
     let orders: (BuyInput | SellInput)[] = [];
